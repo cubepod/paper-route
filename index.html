@@ -554,10 +554,10 @@ function draw(){
   }
   ctx.globalAlpha=1;
 
-  // 遠景のもや
-  const g=ctx.createLinearGradient(0,BASEY-FAR*KY-60,0,BASEY-FAR*KY+150);
-  g.addColorStop(0,'rgba(255,205,160,.95)'); g.addColorStop(1,'rgba(255,205,160,0)');
-  ctx.fillStyle=g; ctx.fillRect(-600,-400,2400,BASEY-FAR*KY+150+400);
+  // 遠景のもや（朝焼けの雰囲気を残しつつ、遠くの家や障害物が見える濃さに）
+  const g=ctx.createLinearGradient(0,BASEY-FAR*KY-160,0,BASEY-FAR*KY+130);
+  g.addColorStop(0,'rgba(255,205,160,.40)'); g.addColorStop(1,'rgba(255,205,160,0)');
+  ctx.fillStyle=g; ctx.fillRect(-600,-400,2400,BASEY-FAR*KY+130+400);
 
   // ポップアップ
   ctx.textAlign='center'; ctx.font='700 17px "Hiragino Kaku Gothic ProN",sans-serif';
