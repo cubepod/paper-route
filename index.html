@@ -26,7 +26,7 @@
     display:flex;align-items:center;justify-content:center;
   }
   #wrap{position:relative;width:100%;height:100%;max-width:1400px;overflow:hidden;background:var(--night);}
-  canvas{display:block;width:100%;height:100%;touch-action:none;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;}
 
   /* ---------- HUD : 新聞の題字を細長くしたもの ---------- */
   #hud{
@@ -227,7 +227,23 @@ addEventListener('keyup',e=>{keys[e.code]=false;});
 addEventListener('blur',()=>{
   for(const k in keys) keys[k]=false;
   steerInput=0; throwQueued=false; stickId=null;
+  mouseActive=false; mouseSteer=0;
   knob.style.transform='translate(0,0)';
+});
+
+/* マウス操作：左右位置でハンドル、クリックで投球 */
+let mouseSteer=0, mouseActive=false;
+const wrapEl=document.getElementById('wrap');
+wrapEl.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse') return;
+  const r=wrapEl.getBoundingClientRect();
+  const rel=(e.clientX-r.left)/r.width;
+  mouseSteer=Math.max(-1,Math.min(1,(rel-0.5)/0.32));
+  mouseActive=true;
+});
+wrapEl.addEventListener('pointerleave',()=>{ mouseActive=false; mouseSteer=0; });
+wrapEl.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button===0&&state==='play'){ audio(); throwQueued=true; }
 });
 
 let isTouch=matchMedia('(pointer:coarse)').matches;
@@ -371,6 +387,7 @@ function update(dt){
 
   // ハンドル
   let st=steerInput;
+  if(mouseActive) st=mouseSteer;
   if(keys['ArrowLeft']||keys['KeyA']) st=-1;
   if(keys['ArrowRight']||keys['KeyD']) st=1;
   if(p.crash>0) st=0;
@@ -751,7 +768,8 @@ function titleScreen(){
   state='title';
   const ctrl=isTouch
     ? '<p><span class="k">左下スティック</span> ハンドル操作。<span class="k">右下ボタン</span> 新聞を左へ投げる。</p>'
-    : '<p><span class="k">← →</span> ハンドル操作。<span class="k">SPACE</span> 新聞を左へ投げる。<span class="k">P</span> 一時停止。</p>';
+    : '<p><span class="k">← →</span> ハンドル操作。<span class="k">SPACE</span> 新聞を左へ投げる。<span class="k">P</span> 一時停止。</p>'
+      +'<p><span class="k">マウス移動</span> ハンドル操作。<span class="k">クリック</span> 新聞を左へ投げる。</p>';
   show(`
     <div class="eyebrow"><span>${hasSave?stage+' 日目':'第 1 版'}</span><span>朝 5:40 発</span></div>
     <div class="rule"></div>
@@ -803,7 +821,7 @@ function briefing(changes){
     <button class="start">配達に出る</button>`);
   front.querySelector('.start').onclick=start;
 }
-function start(){ audio(); throwQueued=false; reset(); hideOverlay(); state='play'; hud(); }
+function start(){ audio(); throwQueued=false; mouseActive=false; mouseSteer=0; reset(); hideOverlay(); state='play'; hud(); }
 function togglePause(){
   throwQueued=false;
   if(state==='play'){ state='pause';
