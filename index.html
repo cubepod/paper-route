@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="購読者のポストへ朝刊を投げ入れる、擬似3D新聞配達ゲーム">
 <title>朝刊ルート ― THE DAILY ROUTE</title>
 <style>
   :root{
@@ -72,11 +73,11 @@
   #throwbtn:active{transform:scale(.94);}
 
   /* ---------- オーバーレイ：新聞の一面 ---------- */
-  #overlay{position:absolute;inset:0;display:grid;place-items:center;padding:16px;
+  #overlay{position:absolute;inset:0;display:flex;padding:16px;
     background:rgba(6,9,16,.72);backdrop-filter:blur(3px);overflow:auto;}
   #overlay.hide{display:none;}
   .front{
-    width:min(600px,100%);background:var(--paper);color:var(--ink);
+    margin:auto;width:min(600px,100%);background:var(--paper);color:var(--ink);
     padding:18px 20px 20px;box-shadow:0 18px 50px rgba(0,0,0,.6);
     border:1px solid #C9C0AC;
   }
@@ -103,6 +104,8 @@
     background:var(--ink);color:var(--paper);font:800 16px/1 "Hiragino Kaku Gothic ProN",sans-serif;letter-spacing:.14em;
   }
   .start:hover{background:#33261A;}
+  .start.secondary{margin-top:8px;background:transparent;color:var(--ink);border:1px solid var(--ink);}
+  .start.secondary:hover{background:#EAE3D3;}
   .start:focus-visible{outline:3px solid var(--dawn);outline-offset:2px;}
   .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#3A342A;align-items:center;}
   .sw{display:inline-block;width:13px;height:13px;border:1px solid #4A4437;margin-right:5px;vertical-align:-2px;}
@@ -122,16 +125,22 @@
   #toast.on{opacity:1;}
   #pausebtn{position:absolute;right:8px;top:52px;width:38px;height:38px;border-radius:4px;
     background:rgba(12,14,22,.6);border:1px solid rgba(243,238,225,.3);color:var(--paper);font-size:15px;cursor:pointer;}
+  @media (max-width:560px){
+    #hud{gap:8px;padding:6px 8px 7px;}
+    .masthead{display:none;}
+    .stat span{font-size:17px;}
+    #heartsV{font-size:15px;}
+  }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <canvas id="cv"></canvas>
+  <canvas id="cv" role="img" aria-label="新聞配達ゲームの画面"></canvas>
 
   <div id="hud">
     <div class="masthead">朝刊ルート</div>
     <div class="stat" id="score"><b>SCORE</b><span id="scoreV">0</span></div>
-    <div class="stat"><b>PAPERS</b><span id="papersV">10</span></div>
+    <div class="stat"><b>PAPERS</b><span id="papersV">12</span></div>
     <div class="stat"><b>LIVES</b><span id="heartsV">♦♦♦</span></div>
     <div id="progwrap"><div id="prog"></div></div>
   </div>
@@ -210,14 +219,25 @@ let steerInput=0, throwQueued=false;
 addEventListener('keydown',e=>{
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
   if(e.repeat) return; keys[e.code]=true; audio();
-  if(e.code==='Space') throwQueued=true;
-  if(e.code==='Enter'||e.code==='NumpadEnter'){ const b=document.querySelector('#front .start'); if(b) b.click(); }
+  if(e.code==='Space'&&state==='play') throwQueued=true;
+  if((e.code==='Enter'||e.code==='NumpadEnter')&&state!=='play'){ const b=document.querySelector('#front .start'); if(b) b.click(); }
   if(e.code==='KeyP') togglePause();
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
+addEventListener('blur',()=>{
+  for(const k in keys) keys[k]=false;
+  steerInput=0; throwQueued=false; stickId=null;
+  knob.style.transform='translate(0,0)';
+});
 
-const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
+let isTouch=matchMedia('(pointer:coarse)').matches;
+function enableTouch(){
+  if(isTouch) return;
+  isTouch=true;
+  document.getElementById('touch').classList.add('on');
+}
 if(isTouch) document.getElementById('touch').classList.add('on');
+addEventListener('pointerdown',e=>{ if(e.pointerType==='touch') enableTouch(); },{passive:true});
 const base=document.getElementById('stickbase'), knob=document.getElementById('knob');
 let stickId=null;
 function stickMove(e){
@@ -244,6 +264,26 @@ let state='title', camZ=0, T=0, stage=1, career=0;
 let route=[];                             // 購読契約は日をまたいで持ち越す
 let player, houses, ents, papers, parts, pops, stats, goalZ, shake=0;
 
+/* ---------------- セーブ ---------------- */
+const SAVE_KEY='paper-route-save-v1';
+let hasSave=false;
+function loadSave(){
+  try{
+    const s=JSON.parse(localStorage.getItem(SAVE_KEY));
+    if(!s||!Array.isArray(s.route)||s.route.length!==HOUSES) return false;
+    if(!s.route.every(v=>typeof v==='boolean')||!s.route.some(Boolean)) return false;
+    if(!Number.isInteger(s.stage)||s.stage<1||!Number.isFinite(s.career)) return false;
+    route=s.route.slice(); stage=s.stage; career=s.career; hasSave=true;
+    return true;
+  }catch(e){ return false; }
+}
+function saveGame(){
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify({stage,career,route}));
+    hasSave=true;
+  }catch(e){}
+}
+
 function rnd(a,b){return a+Math.random()*(b-a);}
 function pick(a){return a[(Math.random()*a.length)|0];}
 function newRoute(){
@@ -253,13 +293,14 @@ function newRoute(){
 }
 
 function reset(){
-  player={x:0,z:0,speed:0,lean:0,lives:3,papers:12,crash:0,inv:0,score:0};
+  player={x:0,z:0,speed:0,lean:0,lives:3,papers:12,crash:0,inv:0,dead:0,score:0};
   houses=[]; ents=[]; papers=[]; parts=[]; pops=[];
   stats={mail:0,yard:0,broke:0,miss:0};
   for(let i=0;i<HOUSES;i++){
     const z=FIRST_Z+i*HOUSE_GAP;
     const sub=route[i];
-    houses.push({i,z,sub,state:'pending',shards:[false,false],flash:0});
+    const crack=()=>Array.from({length:7},()=>[rnd(-30,30),rnd(45,90),rnd(-30,30),rnd(45,90)]);
+    houses.push({i,z,sub,state:'pending',shards:[false,false],cracks:[crack(),crack()],flash:0});
     ents.push({t:'mailbox',x:MAIL_X,z,h:i});
     // 路上駐車
     if(Math.random()<0.42) ents.push({t:'car',x:rnd(-1,1)<0?rnd(-118,-40):rnd(40,118),z:z+rnd(-190,190),col:pick(['#B8452F','#2F5FA8','#D6A32B','#3C7C56','#7A4E9E'])});
@@ -326,6 +367,7 @@ function update(dt){
   camZ=p.z-60;
   if(p.crash>0){p.crash-=dt;}
   if(p.inv>0)p.inv-=dt;
+  if(p.dead>0){ p.dead-=dt; if(p.dead<=0){ gameover(); return; } }
 
   // ハンドル
   let st=steerInput;
@@ -400,7 +442,7 @@ function update(dt){
   pops.forEach(x=>{x.life-=dt;x.y+=54*dt;}); pops=pops.filter(x=>x.life>0);
   if(shake>0) shake=Math.max(0,shake-dt*2.6);
 
-  if(p.z>goalZ){ finish(); }
+  if(p.z>goalZ&&p.dead<=0){ finish(); }
   hud();
 }
 function solid(e){ return e.t==='car'||e.t==='can'||e.t==='cone'||e.t==='hydrant'||e.t==='mailbox'||e.t==='lamp'||((e.t==='kid'||e.t==='dog')&&e.on); }
@@ -417,7 +459,9 @@ function hitMailbox(h,q){
   } else { popup(MAIL_X,h.z,'ここは購読者じゃない','#E0B0A8'); SFX.yard(); }
 }
 function hitWindow(h,i,q){
-  q.live=false; h.shards[i]=true; h.flash=.6; shake=Math.max(shake,.7); SFX.glass();
+  q.live=false;
+  if(h.shards[i]){ popup(WALL_X,h.z+(i?58:-58),'割れた窓に入った','#C9C0AC'); return; }
+  h.shards[i]=true; h.flash=.6; shake=Math.max(shake,.7); SFX.glass();
   const wz=h.z+(i?58:-58);
   for(let k=0;k<26;k++){
     parts.push({x:WALL_X+2,y:rnd(46,90),z:wz+rnd(-30,30),
@@ -440,7 +484,7 @@ function crash(e){
   popup(p.x,p.z,pick(['ぶつかった！','わあっ！','転倒！']),'#FF6B5A');
   for(let k=0;k<16;k++) parts.push({x:p.x,y:20,z:p.z,vx:rnd(-200,200),vy:rnd(60,300),vz:rnd(-160,160),life:rnd(.4,.9),col:'#FFD35C',s:rnd(2,5)});
   if(e.t==='kid'||e.t==='dog') e.on=false;
-  if(p.lives<=0){ setTimeout(()=>{ if(state==='play') gameover(); },700); }
+  if(p.lives<=0) p.dead=0.7;   // 一時停止中は進まないゲーム内タイマー
 }
 function stepPart(p,dt){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt; p.vy-=760*dt; if(p.y<0){p.y=0;p.vy*=-0.35;p.vx*=.6;p.vz*=.6;} p.life-=dt; }
 function popup(x,z,t,c){ pops.push({x,y:70,z,t,c,life:1.5}); }
@@ -526,7 +570,7 @@ function house(h){
       poly(pts,'#241F1B');
       ctx.save();ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let k=1;k<4;k++)ctx.lineTo(pts[k][0],pts[k][1]);ctx.clip();
       ctx.strokeStyle='rgba(190,225,240,.8)';ctx.lineWidth=1.4;
-      for(let k=0;k<7;k++){const a=P(WALL_X,45+Math.random()*45,zc-30+Math.random()*60),b=P(WALL_X,45+Math.random()*45,zc-30+Math.random()*60);
+      for(const c of h.cracks[i]){const a=P(WALL_X,c[1],zc+c[0]),b=P(WALL_X,c[3],zc+c[2]);
         ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
       ctx.restore();
     } else {
@@ -682,7 +726,7 @@ function hud(){
   document.getElementById('heartsV').textContent='♦'.repeat(Math.max(0,player.lives))||'—';
   document.getElementById('prog').style.width=Math.min(100,player.z/goalZ*100)+'%';
 }
-function show(html){ front.innerHTML=html; overlay.classList.remove('hide'); }
+function show(html){ throwQueued=false; front.innerHTML=html; overlay.classList.remove('hide'); }
 function hideOverlay(){ overlay.classList.add('hide'); }
 
 function routeHTML(list,changes){
@@ -709,7 +753,7 @@ function titleScreen(){
     ? '<p><span class="k">左下スティック</span> ハンドル操作。<span class="k">右下ボタン</span> 新聞を左へ投げる。</p>'
     : '<p><span class="k">← →</span> ハンドル操作。<span class="k">SPACE</span> 新聞を左へ投げる。<span class="k">P</span> 一時停止。</p>';
   show(`
-    <div class="eyebrow"><span>第 1 版</span><span>朝 5:40 発</span></div>
+    <div class="eyebrow"><span>${hasSave?stage+' 日目':'第 1 版'}</span><span>朝 5:40 発</span></div>
     <div class="rule"></div>
     <h1>朝刊ルート</h1>
     <div class="rule"></div>
@@ -728,12 +772,20 @@ function titleScreen(){
       <span><i class="sw" style="background:#B8402F"></i>非購読者の家</span>
       <span><i class="sw" style="background:#EDE6D6"></i>ポスト</span>
     </div>
-    <button class="start">配達区域を見る</button>`);
-  front.querySelector('.start').onclick=()=>{ audio(); stage=1; career=0; newRoute(); briefing(); };
+    <button class="start">${hasSave?stage+'日目から続ける':'配達区域を見る'}</button>
+    ${hasSave?'<button class="start secondary">最初から始める</button>':''}`);
+  front.querySelector('.start').onclick=()=>{
+    audio();
+    if(!hasSave){ stage=1; career=0; newRoute(); }
+    briefing();
+  };
+  const restart=front.querySelector('.start.secondary');
+  if(restart) restart.onclick=()=>{ audio(); stage=1; career=0; newRoute(); briefing(); };
 }
 
 function briefing(changes){
   state='brief';
+  saveGame();
   const subs=route.filter(Boolean).length;
   document.querySelector('.masthead').textContent=`朝刊ルート ${stage}日目`;
   show(`
@@ -751,8 +803,9 @@ function briefing(changes){
     <button class="start">配達に出る</button>`);
   front.querySelector('.start').onclick=start;
 }
-function start(){ audio(); reset(); hideOverlay(); state='play'; hud(); }
+function start(){ audio(); throwQueued=false; reset(); hideOverlay(); state='play'; hud(); }
 function togglePause(){
+  throwQueued=false;
   if(state==='play'){ state='pause';
     show(`<div class="eyebrow"><span>休憩</span><span>${stage}日目・配達中断</span></div><div class="rule"></div>
       <h1>一時停止</h1><div class="rule"></div>
@@ -826,7 +879,7 @@ function loop(now){
   const dt=Math.min(0.05,(now-last)/1000); last=now;
   update(dt); draw(); requestAnimationFrame(loop);
 }
-resize(); newRoute(); reset(); titleScreen(); requestAnimationFrame(loop);
+resize(); if(!loadSave()) newRoute(); reset(); titleScreen(); requestAnimationFrame(loop);
 </script>
 </body>
 </html>
