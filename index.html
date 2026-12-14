@@ -863,11 +863,14 @@ function result(title,lede,cleared){
     ${routeHTML(route,changes)}
     <p class="netline">${netTxt}</p>
     <button class="start">${after===0?'最初からやり直す':(stage+1)+'日目へ'}</button>`);
-  front.querySelector('.start').onclick=()=>{
-    if(after===0){ stage=1; career=0; newRoute(); }
-    else stage++;
-    briefing(changes);
-  };
+  // 結果画面で閉じても進行が巻き戻らないよう、翌日の状態を先に保存する
+  if(after===0){
+    stage=1; career=0; newRoute(); saveGame();
+    front.querySelector('.start').onclick=()=>briefing();
+  } else {
+    stage++; saveGame();
+    front.querySelector('.start').onclick=()=>briefing(changes);
+  }
 }
 function finish(){ state='clear'; SFX.goal(); result('区域を走りきった','最後の一軒を過ぎ、空はもう明るい。あとは自転車を押して帰るだけだ。',true); }
 function gameover(){ state='over'; SFX.fail();
